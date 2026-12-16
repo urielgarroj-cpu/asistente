@@ -172,10 +172,10 @@
 
   const CONTACTOS = {
     1: { nombre: "Dejar mensaje", accion: "mensaje" },
-    2: { nombre: "Pepyz",         accion: "llamar" },
-    3: { nombre: "Isra",          accion: "llamar" },
-    4: { nombre: "Emergencias",   accion: "llamar" },
-    5: { nombre: "Casa",          accion: "llamar" },
+    2: { nombre: "Pepyz",         accion: "llamar", numero: "7221192638" },
+    3: { nombre: "Isra",          accion: "llamar", numero: "+525553334444" },
+    4: { nombre: "Emergencias",   accion: "simular" },
+    5: { nombre: "Casa",          accion: "llamar", numero: "+525557776666" },
     9: { nombre: "Colgar",        accion: "colgar" }
   };
 
@@ -266,6 +266,12 @@
     u.onerror = () => { if (callback) callback(); };
 
     setTimeout(() => speechSynthesis.speak(u), 50);
+  }
+
+  /* ---------- MARCAR NÚMERO REAL ---------- */
+  function marcarNumero(numero) {
+    if (!numero) return;
+    window.location.href = "tel:" + numero;
   }
 
   /* ---------- ESTADO VISUAL ---------- */
@@ -409,6 +415,18 @@
       iniciarGrabacion(btn);
     }
     else if (c.accion === "llamar") {
+      // Marca realmente el número
+      marcarNumero(c.numero);
+      hablar(`Llamando a ${c.nombre}.`, () => {
+        setTimeout(() => {
+          hablar("Puede marcar otra opción.", () => {
+            bloquearTeclado(false);
+          });
+        }, 600);
+      });
+    }
+    else if (c.accion === "simular") {
+      // Emergencias: solo simula, no marca ningún número
       hablar(`Llamando a ${c.nombre}.`, () => {
         setTimeout(() => {
           hablar("Puede marcar otra opción.", () => {
