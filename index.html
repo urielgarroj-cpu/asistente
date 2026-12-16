@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel — Isra Gato</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, #e6f0ff 0%, #f0f7ff 100%);
+      min-height: 100vh;
+      color: #0f172a;
+      padding: 20px;
+    }
+    .contenedor { max-width: 560px; margin: 0 auto; }
+    .presentacion { text-align: center; margin-bottom: 24px; }
+    .presentacion h1 {
+      font-size: 2.2em;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+      color: #0033A0; /* Azul Telcel — un solo color */
+    }
+    .panel-subtitulo { color: #4b5563; font-size: 0.95em; margin-bottom: 8px; }
+    .estado {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.85em; color: #0033A0; background: #fff;
+      padding: 4px 12px; border-radius: 999px;
+      box-shadow: 0 1px 3px rgba(0,51,160,0.15);
+    }
+    .punto {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #0072CE; animation: latido 1.2s infinite;
+    }
+    .punto.online { background: #00A9E0; }
+    .punto.offline { background: #ef4444; }
+    @keyframes latido {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(1.2); }
+    }
+
+    .seccion-asistente {
+      background: #fff;
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 4px 20px rgba(0,51,160,0.12);
+      margin-bottom: 20px;
+      border: 2px dashed #0072CE;
+    }
+    .seccion-asistente h2 {
+      font-size: 1.15em;
+      margin-bottom: 16px;
+      color: #0033A0;
+    }
+
+    .btn-hacer-llamada {
+      width: 100%;
+      background: linear-gradient(135deg, #0072CE, #0033A0);
+      color: #fff;
+      border: none;
+      padding: 16px;
+      border-radius: 12px;
+      font-size: 1.1em;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: 0 6px 18px rgba(0,51,160,0.35);
+      margin-bottom: 12px;
+    }
+    .btn-hacer-llamada:hover  { transform: translateY(-2px); filter: brightness(1.08); }
+    .btn-hacer-llamada:active { transform: scale(0.98); }
+    .btn-hacer-llamada:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .estado-asistente {
+      text-align: center;
+      padding: 10px;
+      border-radius: 10px;
+      background: #e6f0ff;
+      color: #0033A0;
+      font-size: 0.9em;
+      margin-bottom: 12px;
+      transition: all 0.3s;
+    }
+    .estado-asistente.ringing {
+      background: #cce0ff;
+      color: #0033A0;
+      animation: pulso 1s infinite;
+    }
+    .estado-asistente.assistant { background: #00A9E0; color: #fff; }
+    .estado-asistente.active    { background: #0072CE; color: #fff; }
+    @keyframes pulso {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.02); }
+    }
+
+    .panel-opciones {
+      background: #f0f7ff;
+      border-radius: 14px;
+      padding: 18px;
+      margin-top: 12px;
+      display: none;
+      border: 1px solid #b3d1ff;
+    }
+    .panel-opciones.show { display: block; }
+
+    .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .tecla {
+      background: #fff;
+      border: 2px solid #b3d1ff;
+      border-radius: 12px;
+      padding: 14px 6px;
+      font-size: 1.2em;
+      font-weight: 700;
+      color: #0033A0;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .tecla small { font-size: 0.55em; color: #0072CE; font-weight: 500; }
+    .tecla:hover {
+      border-color: #0072CE;
+      background: #e6f0ff;
+      color: #0033A0;
+      transform: scale(1.04);
+    }
+    .tecla:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+
+  <main class="contenedor contenedor-panel">
+
+    <header class="presentacion presentacion-panel">
+      <h1>Isra Gato</h1>
+      <p class="panel-subtitulo">Panel de la contestadora</p>
+      <p class="estado"><span class="punto" id="puntoEstado"></span>
+        <span id="estadoConexion">Conectando…</span></p>
+    </header>
+
+    <section class="seccion-asistente">
+      <h2>Asistente telefónico</h2>
+
+      <button class="btn-hacer-llamada" id="btnHacerLlamada">
+        Hacer llamada
+      </button>
+
+      <div class="estado-asistente" id="estadoAsistente">Sin llamadas</div>
+
+      <div class="panel-opciones" id="panelOpciones">
+        <div class="teclado" id="tecladoDTMF"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/panel.js"></script>
+
+  <script>
+  /* ---------- CONFIGURACIÓN ---------- */
+  const TIEMPO_ESPERA = 8;
+
+  const CONTACTOS = {
+    1: { nombre: "Buzón de mensajes", accion: "mensaje" },
+    2: { nombre: "Pepyz",              accion: "llamar" },
+    3: { nombre: "Isra",               accion: "llamar" },
+    4: { nombre: "Emergencias",        accion: "llamar" },
+    5: { nombre: "Casa",               accion: "llamar" },
+    9: { nombre: "Colgar",             accion: "colgar" }
+  };
+
+  const FRASE_OPCIONES =
+    "La llamada no fue contestada. " +
+    "Marque 1 para dejar mensaje. " +
+    "Marque 2 para llamar a Pepyz. " +
+    "Marque 3 para llamar a Isra. " +
+    "Marque 4 para emergencias. " +
+    "Marque 5 para llamar a Casa. " +
+    "Marque 9 para colgar.";
+
+  /* ---------- ESTADO ---------- */
+  let estado = "idle";
+  let timerEspera = null;
+
+  /* ---------- REFERENCIAS DOM ---------- */
+  const $btnLlamar    = document.getElementById("btnHacerLlamada");
+  const $estadoAsist  = document.getElementById("estadoAsistente");
+  const $panelOpc     = document.getElementById("panelOpciones");
+  const $teclado      = document.getElementById("tecladoDTMF");
+
+  /* ---------- AUDIO ---------- */
+  let audioCtx = null;
+  let ringTone = null;
+
+  function iniciarAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  }
+
+  function sonarTono() {
+    iniciarAudio();
+    if (ringTone) return;
+    ringTone = setInterval(() => {
+      const t = audioCtx.currentTime;
+      [0, 0.4].forEach(off => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = 440;
+        osc.type = "sine";
+        gain.gain.setValueAtTime(0.15, t + off);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + off + 0.3);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t + off);
+        osc.stop(t + off + 0.35);
+      });
+    }, 1500);
+  }
+
+  function detenerTono() {
+    if (ringTone) { clearInterval(ringTone); ringTone = null; }
+  }
+
+  /* ---------- VOZ ---------- */
+  function desbloquearVoz() {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.getVoices();
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  }
+
+  function hablar(texto, callback) {
+    if (!('speechSynthesis' in window)) {
+      if (callback) callback();
+      return;
+    }
+    speechSynthesis.cancel();
+
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = "es-ES";
+    u.rate = 0.95;
+    u.pitch = 1.0;
+    u.volume = 1.0;
+
+    const voces = speechSynthesis.getVoices();
+    const es = voces.find(v => v.lang.toLowerCase().startsWith("es-mx"))
+            || voces.find(v => v.lang.toLowerCase().startsWith("es"))
+            || voces.find(v => v.name.toLowerCase().includes("spanish"));
+    if (es) u.voice = es;
+
+    u.onend = () => { if (callback) callback(); };
+    u.onerror = () => { if (callback) callback(); };
+
+    setTimeout(() => speechSynthesis.speak(u), 50);
+  }
+
+  /* ---------- ESTADO VISUAL ---------- */
+  function setEstado(nuevo) {
+    estado = nuevo;
+    $estadoAsist.className = "estado-asistente";
+    switch (nuevo) {
+      case "idle":      $estadoAsist.textContent = "Sin llamadas"; break;
+      case "ringing":
+        $estadoAsist.textContent = "Llamada entrante...";
+        $estadoAsist.classList.add("ringing");
+        break;
+      case "assistant":
+        $estadoAsist.textContent = "Asistente activado";
+        $estadoAsist.classList.add("assistant");
+        break;
+      case "active":
+        $estadoAsist.textContent = "En llamada";
+        $estadoAsist.classList.add("active");
+        break;
+      case "ended": $estadoAsist.textContent = "Llamada finalizada"; break;
+    }
+  }
+
+  /* ---------- HACER LLAMADA ---------- */
+  function hacerLlamada() {
+    if (estado !== "idle" && estado !== "ended") return;
+
+    iniciarAudio();
+    desbloquearVoz();
+
+    setEstado("ringing");
+    $btnLlamar.disabled = true;
+    $panelOpc.classList.remove("show");
+
+    sonarTono();
+
+    timerEspera = setTimeout(() => {
+      timerEspera = null;
+      activarAsistente();
+    }, TIEMPO_ESPERA * 1000);
+  }
+
+  /* ---------- ASISTENTE ---------- */
+  function activarAsistente() {
+    if (estado !== "ringing") return;
+    detenerTono();
+    setEstado("assistant");
+
+    construirTeclado();
+    $panelOpc.classList.add("show");
+
+    hablar(FRASE_OPCIONES);
+  }
+
+  function construirTeclado() {
+    $teclado.innerHTML = "";
+    [1,2,3,4,5,9].forEach(n => {
+      const c = CONTACTOS[n];
+      const b = document.createElement("button");
+      b.className = "tecla";
+      b.innerHTML = `${n}<small>${c.nombre.split(" ")[0]}</small>`;
+      b.onclick = () => pulsarTecla(n);
+      $teclado.appendChild(b);
+    });
+  }
+
+  function pulsarTecla(n) {
+    if (estado !== "assistant") return;
+    const c = CONTACTOS[n];
+    if (!c) {
+      hablar("Opción no válida. " + FRASE_OPCIONES);
+      return;
+    }
+    hablar(`Ha seleccionado ${c.nombre}`);
+    setTimeout(() => ejecutarAccion(c), 1400);
+  }
+
+  function ejecutarAccion(c) {
+    if (c.accion === "mensaje") {
+      hablar("Deje su mensaje después del tono.");
+      setTimeout(() => {
+        hablar("Mensaje guardado. Adiós.");
+        finalizarLlamada();
+      }, 3000);
+    }
+    else if (c.accion === "llamar") {
+      hablar(`Llamando a ${c.nombre}`);
+      setTimeout(() => finalizarLlamada(), 2000);
+    }
+    else if (c.accion === "colgar") {
+      hablar("Colgando");
+      setTimeout(() => finalizarLlamada(), 800);
+    }
+  }
+
+  /* ---------- FINALIZAR ---------- */
+  function finalizarLlamada() {
+    setEstado("ended");
+    $btnLlamar.disabled = false;
+    $panelOpc.classList.remove("show");
+    setTimeout(() => {
+      if (estado === "ended") setEstado("idle");
+    }, 2500);
+  }
+
+  /* ---------- EVENTOS ---------- */
+  $btnLlamar.onclick = hacerLlamada;
+
+  if ('speechSynthesis' in window) {
+    speechSynthesis.getVoices();
+    speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+  }
+  </script>
+</body>
+</html>
