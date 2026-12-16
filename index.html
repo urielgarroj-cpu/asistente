@@ -20,7 +20,7 @@
       font-weight: 800;
       letter-spacing: -0.5px;
       margin-bottom: 6px;
-      color: #0033A0; /* Azul Telcel — un solo color */
+      color: #0033A0;
     }
     .panel-subtitulo { color: #4b5563; font-size: 0.95em; margin-bottom: 8px; }
     .estado {
@@ -33,8 +33,6 @@
       width: 8px; height: 8px; border-radius: 50%;
       background: #0072CE; animation: latido 1.2s infinite;
     }
-    .punto.online { background: #00A9E0; }
-    .punto.offline { background: #ef4444; }
     @keyframes latido {
       0%, 100% { opacity: 1; transform: scale(1); }
       50% { opacity: 0.5; transform: scale(1.2); }
@@ -128,6 +126,17 @@
       transform: scale(1.04);
     }
     .tecla:active { transform: scale(0.96); }
+    .tecla.grabando {
+      background: #ef4444;
+      border-color: #ef4444;
+      color: #fff;
+      animation: pulso 0.8s infinite;
+    }
+    .tecla:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+    }
   </style>
 </head>
 <body>
@@ -138,7 +147,7 @@
       <h1>Isra Gato</h1>
       <p class="panel-subtitulo">Panel de la contestadora</p>
       <p class="estado"><span class="punto" id="puntoEstado"></span>
-        <span id="estadoConexion">Conectando…</span></p>
+        <span id="estadoConexion">En línea</span></p>
     </header>
 
     <section class="seccion-asistente">
@@ -157,28 +166,22 @@
 
   </main>
 
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="js/firebase-config.js"></script>
-  <script src="js/panel.js"></script>
-
   <script>
   /* ---------- CONFIGURACIÓN ---------- */
   const TIEMPO_ESPERA = 8;
 
   const CONTACTOS = {
-    1: { nombre: "Buzón de mensajes", accion: "mensaje" },
-    2: { nombre: "Pepyz",              accion: "llamar" },
-    3: { nombre: "Isra",               accion: "llamar" },
-    4: { nombre: "Emergencias",        accion: "llamar" },
-    5: { nombre: "Casa",               accion: "llamar" },
-    9: { nombre: "Colgar",             accion: "colgar" }
+    1: { nombre: "Dejar mensaje", accion: "mensaje" },
+    2: { nombre: "Pepyz",         accion: "llamar" },
+    3: { nombre: "Isra",          accion: "llamar" },
+    4: { nombre: "Emergencias",   accion: "llamar" },
+    5: { nombre: "Casa",          accion: "llamar" },
+    9: { nombre: "Colgar",        accion: "colgar" }
   };
 
   const FRASE_OPCIONES =
     "La llamada no fue contestada. " +
-    "Marque 1 para dejar mensaje. " +
+    "Marque 1 para dejar un mensaje. " +
     "Marque 2 para llamar a Pepyz. " +
     "Marque 3 para llamar a Isra. " +
     "Marque 4 para emergencias. " +
@@ -188,6 +191,10 @@
   /* ---------- ESTADO ---------- */
   let estado = "idle";
   let timerEspera = null;
+  let mediaRecorder = null;
+  let grabando = false;
+  let chunksAudio = [];
+  let tecladoBloqueado = false;
 
   /* ---------- REFERENCIAS DOM ---------- */
   const $btnLlamar    = document.getElementById("btnHacerLlamada");
@@ -195,7 +202,7 @@
   const $panelOpc     = document.getElementById("panelOpciones");
   const $teclado      = document.getElementById("tecladoDTMF");
 
-  /* ---------- AUDIO ---------- */
+  /* ---------- AUDIO (tono) ---------- */
   let audioCtx = null;
   let ringTone = null;
 
@@ -283,6 +290,14 @@
     }
   }
 
+  /* ---------- BLOQUEAR / DESBLOQUEAR TECLADO ---------- */
+  function bloquearTeclado(bloquear) {
+    tecladoBloqueado = bloquear;
+    document.querySelectorAll(".tecla").forEach(b => {
+      b.disabled = bloquear;
+    });
+  }
+
   /* ---------- HACER LLAMADA ---------- */
   function hacerLlamada() {
     if (estado !== "idle" && estado !== "ended") return;
@@ -320,6 +335,7 @@
       const c = CONTACTOS[n];
       const b = document.createElement("button");
       b.className = "tecla";
+      b.id = "tecla-" + n;
       b.innerHTML = `${n}<small>${c.nombre.split(" ")[0]}</small>`;
       b.onclick = () => pulsarTecla(n);
       $teclado.appendChild(b);
@@ -327,36 +343,97 @@
   }
 
   function pulsarTecla(n) {
-    if (estado !== "assistant") return;
+    if (estado !== "assistant" || tecladoBloqueado) return;
     const c = CONTACTOS[n];
     if (!c) {
       hablar("Opción no válida. " + FRASE_OPCIONES);
       return;
     }
+
+    bloquearTeclado(true);
     hablar(`Ha seleccionado ${c.nombre}`);
-    setTimeout(() => ejecutarAccion(c), 1400);
+    setTimeout(() => ejecutarAccion(n, c), 1400);
   }
 
-  function ejecutarAccion(c) {
+  /* ---------- GRABAR MENSAJE (opción 1) ---------- */
+  async function iniciarGrabacion(btn) {
+    grabando = true;
+    chunksAudio = [];
+    if (btn) btn.classList.add("grabando");
+
+    const finalizarGrabacion = () => {
+      if (!grabando) return;
+      grabando = false;
+      if (btn) btn.classList.remove("grabando");
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+        mediaRecorder = null;
+      }
+      hablar("Mensaje guardado. Puede marcar otra opción.", () => {
+        bloquearTeclado(false);
+      });
+    };
+
+    if (navigator.mediaDevices && window.MediaRecorder) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+
+        mediaRecorder.ondataavailable = e => {
+          if (e.data.size > 0) chunksAudio.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+        };
+
+        mediaRecorder.start();
+        hablar("Deje su mensaje después del tono.", () => {
+          setTimeout(finalizarGrabacion, 4000);
+        });
+      } catch (err) {
+        hablar("Deje su mensaje después del tono.", () => {
+          setTimeout(finalizarGrabacion, 4000);
+        });
+      }
+    } else {
+      hablar("Deje su mensaje después del tono.", () => {
+        setTimeout(finalizarGrabacion, 4000);
+      });
+    }
+  }
+
+  /* ---------- ACCIONES ---------- */
+  function ejecutarAccion(n, c) {
     if (c.accion === "mensaje") {
-      hablar("Deje su mensaje después del tono.");
-      setTimeout(() => {
-        hablar("Mensaje guardado. Adiós.");
-        finalizarLlamada();
-      }, 3000);
+      const btn = document.getElementById("tecla-1");
+      iniciarGrabacion(btn);
     }
     else if (c.accion === "llamar") {
-      hablar(`Llamando a ${c.nombre}`);
-      setTimeout(() => finalizarLlamada(), 2000);
+      hablar(`Llamando a ${c.nombre}.`, () => {
+        setTimeout(() => {
+          hablar("Puede marcar otra opción.", () => {
+            bloquearTeclado(false);
+          });
+        }, 600);
+      });
     }
     else if (c.accion === "colgar") {
-      hablar("Colgando");
-      setTimeout(() => finalizarLlamada(), 800);
+      hablar("Colgando", () => {
+        finalizarLlamada();
+      });
     }
   }
 
   /* ---------- FINALIZAR ---------- */
   function finalizarLlamada() {
+    if (grabando) {
+      grabando = false;
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+        mediaRecorder = null;
+      }
+    }
+    bloquearTeclado(false);
     setEstado("ended");
     $btnLlamar.disabled = false;
     $panelOpc.classList.remove("show");
